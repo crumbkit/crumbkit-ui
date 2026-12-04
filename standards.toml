@@ -1,0 +1,12 @@
+# crumbkit-ui's standards, which trew reads to write the report that the
+# `compliance` job in .github/workflows/ci.yml uploads from every run of
+# ci.yml on main that is not a pull request or a merge-queue run.
+# https://github.com/crumbkit/trew/blob/v0.1.0/docs/standards-toml.md
+# describes this file.
+schema = "trew/standards/v1"
+repository = "crumbkit/crumbkit-ui"
+set = "crumbkit/standards"
+
+# The TypeScript standards, for the @crumbkit/ui package.
+[[adopt]]
+file = "typescript-standards.toml"
