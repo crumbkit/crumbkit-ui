@@ -2,18 +2,28 @@
 # src/table.ts and src/a11y.ts, and its React binding in src/react.ts.
 
 schema = "typescript-standards/adoption/v1"
-standards = { version = "0.1.0", commit = "59d74aa" }
+standards = { version = "0.1.0", commit = "9068676" }
 
 profiles = ["base"]
+
+[[binding]]
+rule = "BASE-35"
+owners = [".node-version"]
+checks = [
+  "scripts/language-version.sh of crumbkit/trew, which the `compliance` job in .github/workflows/ci.yml runs on every run of ci.yml on main that is not a pull request or a merge-queue run",
+  "review of the setup-node steps of the `lane` and `advisories` jobs in .github/workflows/ci.yml, the only workflow that installs Node",
+]
+note = ".node-version names an exact Node release, and each setup-node step in ci.yml reads it through `node-version-file`. It is the one place the Node version is written."
 
 [[decision]]
 id = "lanes"
 requirement = """
-- Lane: `lane` in .github/workflows/ci.yml, on each pull request and each push to main. It runs zizmor on the workflows, then install, lint, typecheck, knip, test, build and bundle. Its budget is fifteen minutes, the job's timeout. A merge waits for it once branch protection requires it.
+- Lane: `lane` in .github/workflows/ci.yml, on each pull request, each push to main and each run started by hand. It runs zizmor on the workflows, then install, lint, typecheck, knip, test, build and bundle. Its budget is fifteen minutes, the job's timeout. A merge waits for it once branch protection requires it.
 - The lane leaves out the template's schemas, size, browsers and acceptance steps, because the package has no generated schemas, no page to load and nothing a browser renders.
 - Lane: `advisories` in .github/workflows/ci.yml runs `pnpm audit` daily at 06:43 UTC, on each push to main and on workflow_dispatch (BASE-17). Nothing waits for it.
+- Lane: `compliance` in .github/workflows/ci.yml, on each push to main, each run started by hand on main and the daily schedule at 06:43 UTC, so the newest finished run of ci.yml on main holds a report. It calls crumbkit/trew's reusable compliance.yml at the v0.1.0 commit, which judges BASE-35, runs `trew validate` and `trew report` over standards.toml, and uploads the report as the artifact `compliance`. Nothing waits for it.
 """
-reason = "The package's modules are small and their tests take seconds. A pull request that breaks one, or that leaves dist/ out of step with the source, fails before merge."
+reason = "The package's modules are small and their tests take seconds. A pull request that breaks one, or that leaves dist/ out of step with the source, fails before merge. The compliance run publishes main's report for the compliance page and checks nothing a pull request needs. An invalid standards.toml found after merge is safe to find late, because the run then uploads no report, so the compliance page marks crumbkit-ui's column Superseded and draws every cell as no_report until a later run on main uploads a valid one, and nothing is released from that run."
 realizations = [".github/workflows/ci.yml", "package.json"]
 
 [[decision]]
