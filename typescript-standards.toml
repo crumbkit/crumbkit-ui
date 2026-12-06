@@ -18,13 +18,13 @@ note = ".node-version names an exact Node release, and each setup-node step in c
 [[decision]]
 id = "lanes"
 requirement = """
-- Lane: `lane` in .github/workflows/ci.yml, on each pull request, each push to main and each run started by hand. It runs zizmor on the workflows, then install, lint, typecheck, knip, test, build and bundle. Its budget is fifteen minutes, the job's timeout. A merge waits for it once branch protection requires it.
+- Lane: `lane` in .github/workflows/ci.yml, on each pull request, each push to main, each run started by hand and the daily schedule at 06:43 UTC. The scheduled run includes it because the job is the case of the suite `gates` in standards.toml, which that run reports. It runs zizmor on the workflows, then install, lint, typecheck, knip, test, build and bundle. Its budget is fifteen minutes, the job's timeout. A merge waits for it, because the ruleset of main requires it.
 - The lane leaves out the template's schemas, size, browsers and acceptance steps, because the package has no generated schemas, no page to load and nothing a browser renders.
 - Lane: `advisories` in .github/workflows/ci.yml runs `pnpm audit` daily at 06:43 UTC, on each push to main and on workflow_dispatch (BASE-17). Nothing waits for it.
-- Lane: `compliance` in .github/workflows/ci.yml, on each push to main, each run started by hand on main and the daily schedule at 06:43 UTC, so the newest finished run of ci.yml on main holds a report. It calls crumbkit/trew's reusable compliance.yml at the v0.2.0 commit, 0a812e558920213f93bbbf21a1cfdac56d73bdbe, which runs `trew validate` and `trew report` over standards.toml and uploads the report as the artifact `compliance`. `trew report` judges BASE-35 from the pin that standards/typescript-standards.toml declares. Nothing waits for it.
+- Lane: `compliance` in .github/workflows/ci.yml, on each push to main, each run started by hand on main and the daily schedule at 06:43 UTC, so the newest finished run of ci.yml on main holds a report. It calls crumbkit/trew's reusable compliance.yml at the v0.3.0 commit, b33d2ceefe34ea88872a181fe50e2747bf5b5223, which runs `trew validate` and `trew report` over standards.toml and uploads the report as the artifact `compliance`. `trew report` judges BASE-35 from the pin that standards/typescript-standards.toml declares, and the suite `gates` from the artifact `compliance-results`, which the `results` job writes from the `lane` job's result with scripts/compliance-results.sh. Nothing waits for it.
 """
 reason = "The package's modules are small and their tests take seconds. A pull request that breaks one, or that leaves dist/ out of step with the source, fails before merge. The compliance run publishes main's report for the compliance page and checks nothing a pull request needs. An invalid standards.toml found after merge is safe to find late, because the run then uploads no report, so the compliance page marks crumbkit-ui's column Superseded and draws every cell as no_report until a later run on main uploads a valid one, and nothing is released from that run."
-realizations = [".github/workflows/ci.yml", "package.json"]
+realizations = [".github/workflows/ci.yml", "package.json", "scripts/compliance-results.sh", "standards.toml"]
 
 [[decision]]
 id = "committed-dist"
