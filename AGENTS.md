@@ -1,54 +1,31 @@
 # Working on crumbkit-ui
 
-crumbkit-ui is one package, `@crumbkit/ui`, at the repository root. It has
-no pnpm workspace, because consumers install it from a git tag and a git
-dependency cannot resolve `workspace:*`. `src/address.ts`, `src/table.ts`
-and `src/a11y.ts` hold state, rules and words with no DOM, network or
-framework. `src/react.ts` binds them to React as props and renders nothing.
-The rules are typescript-standards' base profile, as
-[typescript-standards.toml](typescript-standards.toml) adopts it. Node's
-version is in `.node-version`.
+crumbkit-ui is one package, `@crumbkit/ui`, with no pnpm workspace, because
+consumers install it from a git tag, which cannot resolve `workspace:*`.
+`src/address.ts`, `src/table.ts` and `src/a11y.ts` hold state, rules and
+words with no DOM, network or framework. `src/react.ts` binds them to React
+as props. The rules are typescript-standards' base profile
+([typescript-standards.toml](typescript-standards.toml)).
 
-Run these before every push. They are the steps of the `lane` job in
-[.github/workflows/ci.yml](.github/workflows/ci.yml), after its zizmor step.
-
-```sh
-pnpm install --frozen-lockfile
-pnpm run fix
-pnpm run lint
-pnpm run typecheck
-pnpm run knip
-pnpm run test
-pnpm run build
-pnpm run bundle
-```
+Before every push, run `pnpm run fix` and the `pnpm` steps of the `lane` job
+in [.github/workflows/ci.yml](.github/workflows/ci.yml).
 
 - Write the test first, named as a sentence (BASE-18, BASE-24).
 - Pin every dependency to an exact version (BASE-13).
-- `pnpm run typecheck` checks the three core modules a second time with
-  `tsconfig.core.json`, whose lib has no DOM. A core module that reaches for
-  `document`, `window` or `fetch` fails it.
-- `dist/` is committed, because consumers install the tag with no build.
-  Commit the output of `pnpm run build` in the same commit as the source
-  change. The `bundle` step fails when the committed `dist/` differs from a
-  fresh build. A Dependabot branch that changes TypeScript needs the same
-  rebuild and commit.
-- Each new subpath adds an `exports` entry in `package.json`, a file in
-  `tsconfig.build.json` and `tsconfig.core.json` when it is a core module,
-  and an entry in `knip.json`.
+- `pnpm run typecheck` also checks the core modules with
+  `tsconfig.core.json`, which has no DOM lib.
+- Commit the `dist/` that `pnpm run build` writes with each source change,
+  Dependabot's TypeScript updates included. The `bundle` step fails when
+  `dist/` differs from a fresh build.
+- A new subpath needs an `exports` entry in `package.json`, a file in
+  `tsconfig.build.json` (and `tsconfig.core.json` if core) and a
+  `knip.json` entry.
 
-## Releasing
-
-1. Add the version's entry to `CHANGELOG.md` and set `version` in
-   `package.json`, in a pull request whose CI passes.
-2. After it merges, tag the merge commit on `main` as `v<version>` once CI
-   on `main` passes, and push the tag.
-3. A tag never moves. A bad release is fixed by the next patch version,
-   such as `v0.1.1`.
+Releases follow [RELEASING.md](RELEASING.md).
 
 ## Writing
 
-Docs, comments and commit messages use plain declarative sentences with a
-named subject. Avoid "not X but Y", fragments, metaphors and closing
-flourishes. A stated limit says what it counts and what happens when it is
-hit. Commit messages describe changed behaviour.
+Use plain declarative sentences with a named subject, and no "not X but
+Y", fragments, metaphors or flourishes. A stated limit says what it
+counts and what happens when it is hit. Commit messages describe changed
+behaviour.
