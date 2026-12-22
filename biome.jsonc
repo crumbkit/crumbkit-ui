@@ -43,11 +43,29 @@
         "noRestrictedGlobals": {
           "level": "error",
           "options": {
-            // BASE-7. The package stores nothing and calls no network.
+            // BASE-7. The package owns no effect: it calls no network,
+            // stores nothing and reads no clock. Denying the global objects
+            // also catches the forms BASE-7 asks a review for, such as
+            // `globalThis.fetch` and `window.localStorage`.
+            // src/effects.test.ts shows that the lint refuses each form.
             "deniedGlobals": {
               "fetch": "The package calls no network (BASE-7).",
+              "XMLHttpRequest": "The package calls no network (BASE-7).",
+              "WebSocket": "The package calls no network (BASE-7).",
+              "EventSource": "The package calls no network (BASE-7).",
+              "navigator": "The package reaches no device or network (BASE-7).",
               "localStorage": "The package stores nothing (BASE-7).",
-              "sessionStorage": "The package stores nothing (BASE-7)."
+              "sessionStorage": "The package stores nothing (BASE-7).",
+              "indexedDB": "The package stores nothing (BASE-7).",
+              "caches": "The package stores nothing (BASE-7).",
+              "globalThis": "Reach no effect through the global object (BASE-7).",
+              "window": "Reach no effect through the global object (BASE-7).",
+              "self": "Reach no effect through the global object (BASE-7).",
+              "Date": "The package reads no clock; take a time as an argument (BASE-7).",
+              "performance": "The package reads no clock (BASE-7).",
+              "setTimeout": "The package starts no timer (BASE-7).",
+              "setInterval": "The package starts no timer (BASE-7).",
+              "requestAnimationFrame": "The package starts no timer (BASE-7)."
             }
           }
         }

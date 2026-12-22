@@ -88,7 +88,9 @@ jobs:
         run: pnpm audit
 
   # The results file of the suite `gates`, whose one case is the `lane` job,
-  # the only check that the ruleset of main requires.
+  # the only check that the ruleset of main requires. The file also gives
+  # typescript-standards' BASE-7 the `lane` job's result, because the job's
+  # lint and tests check that rule (typescript-standards.toml).
   # scripts/compliance-results.sh writes it from the job's result and
   # `compliance` reports with it. It runs when `lane` fails too, so a failing
   # lane fails the suite on the page. The result reaches the script through
@@ -139,8 +141,8 @@ jobs:
   # `github-artifact` source reads as the artifact `compliance`. The reusable
   # workflow runs `trew validate` and `trew report` with the results file of
   # the `results` job. `trew report` judges BASE-35 from the pin that
-  # standards/typescript-standards.toml declares and the suite that the
-  # results file names, and uploads the report. It runs after `results` in
+  # standards/typescript-standards.toml declares, and BASE-7 and the suite
+  # from the results file, and uploads the report. It runs after `results` in
   # every run on main that is not a pull request or a merge-queue run: a
   # push, a run started by hand on main and the daily schedule. When
   # `results` fails, it does not run. compliance-site's fetch reads the

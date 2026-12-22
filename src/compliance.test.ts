@@ -43,17 +43,25 @@ function job(name: string): string[] {
 }
 
 describe("scripts/compliance-results.sh", () => {
-  it("passes the case of a job that succeeded", () => {
+  it("passes BASE-7 and the case of a job that succeeded", () => {
     expect(resultsFor("success")).toEqual({
       schema: "trew/results/v1",
-      rules: [{ id: "gates/lane", result: "pass" }],
+      rules: [
+        { id: "typescript-standards/BASE-7", result: "pass" },
+        { id: "gates/lane", result: "pass" },
+      ],
     });
   });
 
-  it("fails the case of a job that failed", () => {
+  it("fails BASE-7 and the case of a job that failed", () => {
     expect(resultsFor("failure")).toEqual({
       schema: "trew/results/v1",
       rules: [
+        {
+          id: "typescript-standards/BASE-7",
+          result: "fail",
+          output: "the lane job failed; its log in this workflow run says why",
+        },
         {
           id: "gates/lane",
           result: "fail",
@@ -63,11 +71,17 @@ describe("scripts/compliance-results.sh", () => {
     });
   });
 
-  it("marks the case of a job that was cancelled or skipped as not run", () => {
+  it("marks BASE-7 and the case of a job that was cancelled or skipped as not run", () => {
     for (const result of ["cancelled", "skipped"]) {
       expect(resultsFor(result)).toEqual({
         schema: "trew/results/v1",
         rules: [
+          {
+            id: "typescript-standards/BASE-7",
+            result: "not_run",
+            code: `crumbkit-ui::lanes::${result}`,
+            message: `The lane job was ${result}, so this run did not judge it.`,
+          },
           {
             id: "gates/lane",
             result: "not_run",
