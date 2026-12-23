@@ -177,6 +177,15 @@ function compare(generated: ZodType, size: number): Counts {
 }
 
 describe("the generated schemas against ajv", () => {
+  it("name the full path of a fault inside a nullable field", () => {
+    const shelf = { schema: "library/shelf/v1", id: "bay-1", scanned: dates[0], books: [] };
+    for (const schema of [strict, loose]) {
+      expect(schema.safeParse({ ...shelf, next: null }).success).toBe(true);
+      const { error } = schema.safeParse({ ...shelf, next: { ...shelf, id: 1 } });
+      expect(error?.issues.map(({ path }) => path)).toEqual([["next", "id"]]);
+    }
+  });
+
   it("agree on every document when strict", () => {
     const { documents, rejected, disagreements } = compare(strict, 200);
     expect(disagreements).toEqual([]);

@@ -8,6 +8,7 @@ import { adapterOas } from "@kubb/adapter-oas";
 import { parserTs } from "@kubb/parser-ts";
 import { pluginZod } from "@kubb/plugin-zod";
 import type { UserConfig } from "kubb";
+import type { ast } from "kubb/kit";
 import { type Json, wrap } from "./openapi.ts";
 
 // Kubb reads this after it loads the config, and then sends no telemetry.
@@ -44,6 +45,7 @@ export function wireTypes(options: WireTypes): UserConfig {
       pluginZod({
         importPath,
         oneOfType: "xor",
+        macros: [{ name: "nullable", schema: foldNull }],
         output: {
           path: ".",
           barrel: false,
@@ -52,6 +54,32 @@ export function wireTypes(options: WireTypes): UserConfig {
       }),
     ],
   };
+}
+
+/**
+ * Turns an anyOf of null and one schema into that schema with `nullable`, so
+ * an error names the fault inside it. `wrap` writes a oneOf that means the
+ * same as an anyOf. Any other oneOf keeps its union, which refuses null when
+ * both members accept it.
+ */
+function foldNull(node: ast.SchemaNode, { parent }: { parent?: ast.Node }): ast.SchemaNode {
+  if (node.type !== "union" || node.strategy === "one" || node.members?.length !== 2) return node;
+  const index = node.members.findIndex(({ type }) => type === "null");
+  const other = node.members[1 - index];
+  if (index === -1 || other === undefined) return node;
+  const nullable = { ...other, nullable: true };
+  // Kubb prints `nullable` for a key and a list entry. Elsewhere it forgets
+  // it, or takes the member's name for the component, but prints it for the
+  // member of a union, and a union of one member prints as that member.
+  const direct =
+    !("conditionals" in node) &&
+    (parent?.kind === "Property" || (parent?.kind === "Schema" && listed(parent, node)));
+  return direct ? nullable : { ...node, members: [nullable] };
+}
+
+/** Whether `node` is the type of the entries of the list or tuple `parent`. */
+function listed(parent: ast.SchemaNode, node: ast.SchemaNode): boolean {
+  return "items" in parent && (parent.items?.includes(node) ?? false);
 }
 
 /** Reads the schema file and wraps it, and names the file in every error. */

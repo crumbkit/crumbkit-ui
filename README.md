@@ -18,7 +18,7 @@ The package is not on the npm registry. A consumer installs a release tag
 from GitHub, and its lockfile records the tag's commit:
 
 ```sh
-pnpm add github:crumbkit/crumbkit-ui#v0.2.0
+pnpm add github:crumbkit/crumbkit-ui#v0.2.1
 ```
 
 The tag carries the built ESM and type declarations in `dist/`, so the
@@ -97,8 +97,13 @@ at the folder where kubb runs.
 - `wireTypes` refuses three schemas that kubb misreads: `items: false` without
   `prefixItems`; a tuple whose `minItems` or `maxItems` differs from its number
   of `prefixItems`; and `patternProperties`, unless the object has one pattern,
-  names no properties and allows no other keys. An object with
-  `patternProperties` always allows other keys under `looseObjects`.
+  names no properties and allows no other keys. With `looseObjects`,
+  `wireTypes` refuses every `patternProperties`, because opening the object
+  lets it take other keys.
+- The generated schemas hold no `description`. A union of one schema and null
+  becomes that schema with `.nullable()`, so an error names the full path of a
+  fault inside it. A `oneOf` keeps its union unless the other member surely
+  refuses null.
 - `wireTypes` does not refuse two other schemas. Kubb ignores a `required` key
   that `properties` does not name. An object that the schema itself leaves open
   drops the keys it does not name, so list it after the larger members of an

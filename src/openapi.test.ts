@@ -101,7 +101,6 @@ describe("wrap", () => {
         required: ["unused"],
       }),
     ).toEqual({
-      description: "A label.",
       anyOf: [
         { type: "string", minLength: 1, format: "date-time" },
         { type: "integer", minimum: 0 },
@@ -145,7 +144,7 @@ describe("wrap", () => {
             { const: "lent" },
           ],
         }),
-      ).toEqual({ description: "Where a book is.", type: "string", enum: ["shelved", "lent"] });
+      ).toEqual({ type: "string", enum: ["shelved", "lent"] });
     }
   });
 
@@ -172,6 +171,86 @@ describe("wrap", () => {
         default: {},
       }),
     ).toEqual({ properties: { copies: { type: "integer" } }, required: ["copies"] });
+  });
+
+  it("drops the description of every schema, and keeps a property of that name", () => {
+    const described = { description: "A word.", type: "string" };
+    expect(
+      components({
+        ...described,
+        if: described,
+        contains: described,
+        properties: { description: described },
+        enum: [described],
+        $defs: { Word: described },
+      }),
+    ).toEqual({
+      Word: string,
+      Shelf: {
+        type: "string",
+        if: string,
+        contains: string,
+        properties: { description: string },
+        enum: [described],
+      },
+    });
+  });
+
+  it("writes a oneOf of null and a schema that refuses null as an anyOf", () => {
+    const none = { type: "null" };
+    const $defs = {
+      Book: closed({ next: { $ref: "#/$defs/Book" } }),
+      Place: { oneOf: [{ $ref: "#/$defs/Book" }, string] },
+    };
+    for (const other of [
+      string,
+      { const: "a" },
+      { type: ["string", "integer"] },
+      { $ref: "#/$defs/Book" },
+      { $ref: "#/$defs/Place" },
+      { allOf: [{ $ref: "#/$defs/Book" }, {}] },
+    ]) {
+      for (const oneOf of [
+        [other, none],
+        [none, other],
+      ]) {
+        const written = shelf({ oneOf, $defs });
+        expect(written).toEqual({ anyOf: Object(shelf({ anyOf: oneOf, $defs })).anyOf });
+      }
+    }
+  });
+
+  it("keeps a oneOf of null and a schema that accepts null or may accept it", () => {
+    const none = { type: "null" };
+    const $defs = {
+      Maybe: { type: ["string", "null"] },
+      Loop: { $ref: "#/$defs/Loop" },
+      Untyped: { minLength: 1 },
+    };
+    for (const other of [
+      none,
+      true,
+      { type: ["string", "null"] },
+      { enum: ["a", null] },
+      { not: string },
+      { $ref: "#/$defs/Maybe" },
+      { $ref: "#/$defs/Loop" },
+      { $ref: "#/$defs/Untyped" },
+      { anyOf: [string, { $ref: "#/$defs/Maybe" }] },
+    ]) {
+      for (const oneOf of [
+        [other, none],
+        [none, other],
+      ]) {
+        expect(Object.keys(Object(shelf({ oneOf, $defs })))).toEqual(["oneOf"]);
+      }
+    }
+    for (const schema of [
+      { oneOf: [string, none], anyOf: [string, none] },
+      { oneOf: [string, none, { type: "integer" }] },
+    ]) {
+      expect(shelf(schema)).toEqual(schema);
+    }
   });
 
   it("keeps boolean schemas", () => {
@@ -456,6 +535,70 @@ describe("wrap with looseObjects", () => {
       { ...path, type: ["object", "null"] },
     ]) {
       expect(() => shelf({ ...schema, $defs: { Path: path } }, true)).not.toThrow();
+    }
+  });
+
+  it("opens an anyOf whose earlier member names every key of the later one, and refuses its reverse", () => {
+    const line = { type: "integer" };
+    const wide = (properties: JsonObject) => ({ ...closed(properties), required: ["path"] });
+    const $defs = {
+      Path: closed({ path: string }),
+      Line: wide({ path: string, line }),
+      Text: string,
+    };
+    const pairs: [Json, Json][] = [
+      [wide({ path: string, line }), closed({ path: string })],
+      [{ $ref: "#/$defs/Line" }, { $ref: "#/$defs/Path" }],
+      [
+        wide({ path: { $ref: "#/$defs/Text" }, line }),
+        closed({ path: { $ref: "#/$defs/Text", minLength: 1 } }),
+      ],
+      [wide({ path: true, line }), closed({ path: { type: "object" } })],
+      [wide({ path: { enum: ["a", "b"] }, line }), closed({ path: { const: "a" } })],
+      [closed({ path: wide({ path: string, line }) }), closed({ path: { $ref: "#/$defs/Path" } })],
+      [
+        closed({ path: { type: "array", items: { $ref: "#/$defs/Line" } } }),
+        closed({ path: { type: "array", items: { $ref: "#/$defs/Path" } } }),
+      ],
+    ];
+    for (const [larger, smaller] of pairs) {
+      expect(() => shelf({ anyOf: [larger, smaller], $defs }, true)).not.toThrow();
+      expect(() => shelf({ anyOf: [smaller, larger], $defs }, true)).toThrow(
+        /^#\/anyOf\/0: with looseObjects/,
+      );
+    }
+  });
+
+  it("refuses an anyOf when it cannot tell which keys the earlier member keeps", () => {
+    const line = { type: "integer" };
+    const wide = { ...closed({ path: string, line }), required: ["path"] };
+    const at = (schema: Json) => ({ ...closed({ path: schema, line }), required: ["path"] });
+    const $defs = {
+      Path: closed({ path: string }),
+      Tree: closed({ path: { type: ["object", "null"] }, next: { $ref: "#/$defs/Tree" } }),
+      Copy: closed({ path: { type: ["object", "null"] }, next: { $ref: "#/$defs/Copy" } }),
+    };
+    const unions: Json[][] = [
+      [wide, { type: "object", properties: { path: string } }],
+      [wide, { ...closed({ path: string }), additionalProperties: line }],
+      [wide, { properties: { path: string }, unevaluatedProperties: false }],
+      [{ allOf: [wide] }, closed({ path: string })],
+      [{ ...wide, $ref: "#/$defs/Path" }, closed({ path: string })],
+      [{ ...wide, anyOf: [{ $ref: "#/$defs/Path" }] }, closed({ path: string })],
+      [{ $ref: "#/$defs/Tree" }, { $ref: "#/$defs/Copy" }],
+      [at({ type: "object" }), closed({ path: { type: "object" } })],
+      [
+        at({ anyOf: [string, { $ref: "#/$defs/Path" }] }),
+        closed({ path: { $ref: "#/$defs/Path" } }),
+      ],
+      [at({ type: "array", items: { $ref: "#/$defs/Path" } }), closed({ path: { type: "array" } })],
+      [
+        at({ type: "array", prefixItems: [{ $ref: "#/$defs/Path" }], minItems: 1 }),
+        closed({ path: { type: "array" } }),
+      ],
+    ];
+    for (const anyOf of unions) {
+      expect(() => shelf({ anyOf, $defs }, true)).toThrow(/^#\/anyOf\/0: with looseObjects/);
     }
   });
 

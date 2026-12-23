@@ -5,16 +5,13 @@ import { bookSchema } from './bookSchema.ts'
 import { fieldValueSchema } from './fieldValueSchema.ts'
 import { settingsSchema } from './settingsSchema.ts'
 
-/**
- * One shelf of a library and the books on it.
- */
 export const shelfSchema = z.strictObject({
   schema: z.enum(['library/shelf/v1']),
   id: z.string().regex(/^[a-z]+-[0-9]+$/),
   scanned: z.iso.datetime({ offset: true }),
   room: z.string().nullish(),
   books: z.array(bookSchema),
-  get next() { return z.union([shelfSchema, z.null().nullable()]).optional() },
-  settings: settingsSchema.optional().describe('Settings whose names are also JSON Schema keywords.'),
+  get next(): z.ZodOptional<z.ZodNullable<typeof shelfSchema>> { return shelfSchema.nullish() },
+  settings: settingsSchema.optional(),
   get notes() { return z.record(z.string(), fieldValueSchema).optional() },
-}).describe('One shelf of a library and the books on it.')
+})

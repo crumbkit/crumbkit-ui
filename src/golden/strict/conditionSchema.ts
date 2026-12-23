@@ -2,7 +2,4 @@
 
 import * as z from 'zod'
 
-/**
- * How worn a copy is.
- */
-export const conditionSchema = z.enum(['new', 'worn', 'damaged']).describe('How worn a copy is.')
+export const conditionSchema = z.enum(['new', 'worn', 'damaged'])
