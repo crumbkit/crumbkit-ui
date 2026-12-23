@@ -27,6 +27,7 @@ export function wireTypes(options) {
             pluginZod({
                 importPath,
                 oneOfType: "xor",
+                macros: [{ name: "nullable", schema: foldNull }],
                 output: {
                     path: ".",
                     barrel: false,
@@ -35,6 +36,31 @@ export function wireTypes(options) {
             }),
         ],
     };
+}
+/**
+ * Turns an anyOf of null and one schema into that schema with `nullable`, so
+ * an error names the fault inside it. `wrap` writes a oneOf that means the
+ * same as an anyOf. Any other oneOf keeps its union, which refuses null when
+ * both members accept it.
+ */
+function foldNull(node, { parent }) {
+    if (node.type !== "union" || node.strategy === "one" || node.members?.length !== 2)
+        return node;
+    const index = node.members.findIndex(({ type }) => type === "null");
+    const other = node.members[1 - index];
+    if (index === -1 || other === undefined)
+        return node;
+    const nullable = { ...other, nullable: true };
+    // Kubb prints `nullable` for a key and a list entry. Elsewhere it forgets
+    // it, or takes the member's name for the component, but prints it for the
+    // member of a union, and a union of one member prints as that member.
+    const direct = !("conditionals" in node) &&
+        (parent?.kind === "Property" || (parent?.kind === "Schema" && listed(parent, node)));
+    return direct ? nullable : { ...node, members: [nullable] };
+}
+/** Whether `node` is the type of the entries of the list or tuple `parent`. */
+function listed(parent, node) {
+    return "items" in parent && (parent.items?.includes(node) ?? false);
 }
 /** Reads the schema file and wraps it, and names the file in every error. */
 function read({ schema, root, looseObjects = false }) {

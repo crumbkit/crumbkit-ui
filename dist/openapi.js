@@ -1,6 +1,7 @@
 // Wraps one JSON Schema 2020-12 file as an OpenAPI 3.1 document that holds
-// only components, and rewrites the schemas that kubb would misread. It
-// walks only the places where JSON Schema holds a schema, so a property named
+// only components, drops the descriptions, which kubb would write into the
+// runtime schemas, and rewrites the schemas that kubb would misread. It walks
+// only the places where JSON Schema holds a schema, so a property named
 // `default`, or a constant that looks like a schema, keeps its text. It reads
 // no file: src/kubb.ts does.
 /** The keywords that hold one schema. */
@@ -147,6 +148,15 @@ function splitTypes(node) {
     const all = isList(shared.allOf) ? shared.allOf : [];
     return { ...shared, allOf: [...all, { anyOf: members }] };
 }
+/** Whether `node` is a oneOf of null and one schema that surely refuses null, so an anyOf says the same. */
+function unitesNull(node, targets) {
+    const { oneOf, anyOf } = node;
+    if (!isList(oneOf) || oneOf.length !== 2 || anyOf !== undefined)
+        return false;
+    const [first = true, last = true] = oneOf;
+    const isNull = (member) => isObject(member) && member.type === "null";
+    return (isNull(first) || isNull(last)) && apart(first, last, targets);
+}
 /** Drops the keywords that make an object type refuse a key it does not name. */
 function open(node) {
     const closing = (key) => key === "additionalProperties" || key === "unevaluatedProperties";
@@ -206,6 +216,19 @@ function closes(node, targets, seen = new Set()) {
     });
     return inner.some((schema) => closes(schema, targets, seen));
 }
+/** Returns what `answer` returns for the two schemas, and asks it once. */
+function once(known, first, second, answer) {
+    const answers = known.get(first) ?? new Map();
+    known.set(first, answers);
+    const before = answers.get(second);
+    if (before !== undefined)
+        return before;
+    // A recursive type asks the same question again, and that one proves nothing.
+    answers.set(second, false);
+    const result = answer();
+    answers.set(second, result);
+    return result;
+}
 /**
  * Whether no document can match both `opened`, once its closed objects take
  * other keys, and `written`. It answers false when it cannot tell.
@@ -215,26 +238,17 @@ function apart(opened, written, targets, known = new Map()) {
         return true;
     if (!isObject(opened) || !isObject(written))
         return false;
-    const answers = known.get(opened) ?? new Map();
-    known.set(opened, answers);
-    const answer = answers.get(written);
-    if (answer !== undefined)
-        return answer;
-    // A recursive type asks the same question again, and that one proves nothing.
-    answers.set(written, false);
     const both = (left, right) => apart(left, right, targets, known);
     const parts = (node) => [
         targets.get(String(node.$ref))?.schema ?? true,
         ...(isList(node.allOf) ? node.allOf : []),
     ];
     const unions = (node) => [node.oneOf, node.anyOf].filter(isList);
-    const result = apartByKeywords(opened, written, both) ||
+    return once(known, opened, written, () => apartByKeywords(opened, written, both) ||
         parts(opened).some((part) => both(part, written)) ||
         parts(written).some((part) => both(opened, part)) ||
         unions(opened).some((members) => members.every((member) => both(member, written))) ||
-        unions(written).some((members) => members.every((member) => both(opened, member)));
-    answers.set(written, result);
-    return result;
+        unions(written).some((members) => members.every((member) => both(opened, member))));
 }
 /** Answers `apart` from the values, the types and the required keys of the two schemas alone. */
 function apartByKeywords(opened, written, both) {
@@ -249,10 +263,52 @@ function apartByKeywords(opened, written, both) {
         [...requiredOf(opened), ...requiredOf(written)].some((key) => both(propertyOf(opened, key, true), propertyOf(written, key, false))));
 }
 /**
+ * Whether the generated `earlier` keeps every key of each document that both
+ * it and `later` accept. It answers false when it cannot tell.
+ */
+function keeps(earlier, later, targets, known = new Map()) {
+    if (earlier === true || later === false)
+        return true;
+    if (!isObject(earlier) || !isObject(later))
+        return false;
+    const inner = (left, right) => keeps(left, right, targets, known);
+    const targetOf = ({ $ref }) => targets.get(String($ref))?.schema;
+    return once(known, earlier, later, () => {
+        const { $ref, description, ...rest } = earlier;
+        if ($ref !== undefined) {
+            return Object.keys(rest).length === 0 && inner(targetOf(earlier) ?? false, later);
+        }
+        if (later.$ref !== undefined)
+            return inner(earlier, targetOf(later) ?? true);
+        const types = valuesOf(later)?.map(typeOf) ?? typesOf(later);
+        const shared = typesOf(earlier).filter((type) => types.includes(type));
+        if (!shared.includes("array") && !shared.includes("object"))
+            return true;
+        if (["allOf", "anyOf", "oneOf"].some((key) => key in earlier))
+            return false;
+        return ((!shared.includes("array") || keepsItems(earlier, later, inner)) &&
+            (!shared.includes("object") || keepsKeys(earlier, later, inner)));
+    });
+}
+/** Answers `keeps` for the lists that both schemas accept. */
+function keepsItems(earlier, later, inner) {
+    if ("prefixItems" in earlier || "prefixItems" in later)
+        return false;
+    return inner(earlier.items ?? true, later.items ?? true);
+}
+/** Answers `keeps` for the objects that both schemas accept. */
+function keepsKeys(earlier, later, inner) {
+    if (later.additionalProperties !== false)
+        return false;
+    const named = isObject(earlier.properties) ? earlier.properties : {};
+    return Object.entries(later.properties ?? {}).every(([key, schema]) => Object.hasOwn(named, key) && inner(named[key] ?? false, schema));
+}
+/**
  * Refuses a union where opening one member would make it accept another
  * member's documents. A oneOf would then reject a document that matches both.
  * The generated anyOf returns what its first matching member keeps, so only a
- * later member's documents can lose keys there.
+ * later member's documents can lose keys there, and only keys that the first
+ * one does not name.
  */
 function refuseOverlap(node, at, targets) {
     for (const key of ["oneOf", "anyOf"]) {
@@ -261,8 +317,9 @@ function refuseOverlap(node, at, targets) {
         for (const [index, member] of members.entries()) {
             if (!closes(member, targets))
                 continue;
-            const other = members.findIndex((each, position) => (key === "oneOf" ? position !== index : position > index) &&
-                !apart(member, each, targets));
+            const other = members.findIndex((each, position) => (key === "oneOf"
+                ? position !== index
+                : position > index && !keeps(member, each, targets)) && !apart(member, each, targets));
             if (other === -1)
                 continue;
             const harm = key === "oneOf"
@@ -359,8 +416,10 @@ export function wrap(schema, { root, looseObjects = false }) {
             throw new Error(`${at}: $dynamicRef is not supported`);
         if (looseObjects)
             refuseOverlap(node, at, targets);
-        const { $anchor, default: dropped, ...kept } = mapSchemas(node, at, place);
-        const opened = looseObjects ? open(kept) : kept;
+        const { $anchor, default: dropped, description, ...kept } = mapSchemas(node, at, place);
+        const { oneOf = [], ...others } = kept;
+        const united = unitesNull(node, targets) ? { ...others, anyOf: oneOf } : kept;
+        const opened = looseObjects ? open(united) : united;
         refuseMisread(opened, at);
         const read = splitTypes(foldConstants(opened));
         if (typeof read.$ref !== "string")

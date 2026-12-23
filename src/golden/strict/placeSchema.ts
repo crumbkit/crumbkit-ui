@@ -2,9 +2,6 @@
 
 import * as z from 'zod'
 
-/**
- * Where a copy is now.
- */
 export const placeSchema: z.ZodType = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.enum(['shelved']),
@@ -13,6 +10,6 @@ export const placeSchema: z.ZodType = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.enum(['lent']),
     due: z.iso.datetime({ offset: true }),
-    get after(): z.ZodOptional<typeof placeSchema> { return placeSchema.optional().describe('Where a copy is now.') },
+    get after(): z.ZodOptional<typeof placeSchema> { return placeSchema.optional() },
   }),
-]).describe('Where a copy is now.')
+])

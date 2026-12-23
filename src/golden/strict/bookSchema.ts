@@ -4,15 +4,12 @@ import * as z from 'zod'
 import { conditionSchema } from './conditionSchema.ts'
 import { placeSchema } from './placeSchema.ts'
 
-/**
- * A copy of a book.
- */
 export const bookSchema = z.strictObject({
   title: z.string().min(1),
   barcode: z.int().min(0),
   weight: z.number().min(0).optional(),
-  condition: conditionSchema.describe('How worn a copy is.'),
-  get place(): typeof placeSchema { return placeSchema.describe('Where a copy is now.') },
+  condition: conditionSchema,
+  get place(): typeof placeSchema { return placeSchema },
   size: z.xor([
     z.int().min(1),
     z.strictObject({
@@ -23,6 +20,6 @@ export const bookSchema = z.strictObject({
       crate: z.int(),
       note: z.string().optional(),
     }),
-  ]).optional().describe('The height in millimetres, or the shelf mark of an oversize copy.'),
+  ]).optional(),
   extra: z.unknown().optional(),
-}).describe('A copy of a book.')
+})

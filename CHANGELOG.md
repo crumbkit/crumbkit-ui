@@ -4,6 +4,26 @@ This file records the notable changes to `@crumbkit/ui`. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the package
 follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.1]
+
+Run `kubb generate` once after the update, because the generated files change.
+
+### Changed
+
+- `@crumbkit/ui/kubb` writes no descriptions into the generated files, so a
+  page loads less code. `.description` of a generated schema is now undefined.
+  No known consumer reads it.
+
+### Fixed
+
+- A union of one schema and null, such as a nullable `$ref`, becomes that
+  schema with `.nullable()`. An error now names the full path of a fault
+  inside it. A `oneOf` keeps its union unless the other member surely refuses
+  null, because null that matches both members is invalid.
+- `looseObjects` accepts an `anyOf` whose earlier member names every key of the
+  later one, such as `{ path, line? }` before `{ path }`. It refused these.
+- The README says that `looseObjects` refuses every `patternProperties`.
+
 ## [0.2.0]
 
 ### Added
@@ -33,5 +53,6 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `useSortHeader`, `usePressed`, `useGrid` and `useFocusReturn`, which return
   props and render nothing.
 
+[0.2.1]: https://github.com/crumbkit/crumbkit-ui/releases/tag/v0.2.1
 [0.2.0]: https://github.com/crumbkit/crumbkit-ui/releases/tag/v0.2.0
 [0.1.0]: https://github.com/crumbkit/crumbkit-ui/releases/tag/v0.1.0

@@ -12,9 +12,11 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import process from "node:process";
+import { Ajv2020 } from "ajv/dist/2020.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { ZodType } from "zod";
 import type { WireTypes } from "./kubb.ts";
-import type { JsonObject } from "./openapi.ts";
+import type { Json, JsonObject } from "./openapi.ts";
 
 const root = resolve(import.meta.dirname, "..");
 const kubb = join(root, "node_modules", ".bin", "kubb");
@@ -85,7 +87,31 @@ const book = {
   },
 };
 
+/** Generates from `schema` and returns the zod schema of its `$defs` entry "Case". */
+async function generated(schema: JsonObject): Promise<ZodType> {
+  configure({ ...entry("Shelf.json", schema), importPath: "zod" });
+  expect(generate()).toEqual({ status: 0, output: expect.any(String) });
+  const module = await import(join(app, "generated", "Shelf", "caseSchema.ts"));
+  return module.caseSchema;
+}
+
+const none = { type: "null" };
+const page = {
+  type: "object",
+  properties: { number: { type: "integer" } },
+  required: ["number"],
+  additionalProperties: false,
+};
+
 describe("the golden files", () => {
+  it("hold no description at run time", () => {
+    for (const mode of ["strict", "loose"]) {
+      const text = Object.values(files(join(root, "src", "golden", mode))).join("");
+      expect(text).toContain("Schema = z.");
+      expect(text).not.toContain(".describe(");
+    }
+  });
+
   it("are what a fresh run writes from the library shelf's schema", () => {
     expect(generate(["--check", "--config", "src/golden/kubb.config.ts"], root)).toEqual({
       status: 0,
@@ -210,6 +236,102 @@ syncBuiltinESMExports();
     );
     run();
     expect(readFileSync(log, "utf8")).toContain("otlp.kubb.dev");
+  });
+});
+
+describe("a union of one schema and null", () => {
+  const ref = { $ref: "#/$defs/Page" };
+  const object = (value: Json): JsonObject => ({ type: "object", properties: { a: value } });
+  /** Each place that can hold the union, and a document that puts `value` there. */
+  const places: Record<string, [(union: JsonObject) => JsonObject, (value: Json) => Json]> = {
+    component: [(union) => union, (value) => value],
+    "required key": [(union) => ({ ...object(union), required: ["a"] }), (a) => ({ a })],
+    "optional key": [object, (a) => ({ a })],
+    "key beside a condition": [
+      (union) => object({ ...union, if: none, else: false }),
+      (a) => ({ a }),
+    ],
+    list: [(items) => ({ type: "array", items }), (value) => [value]],
+    "tuple entry": [
+      (union) => ({ type: "array", prefixItems: [union], minItems: 1 }),
+      (value) => [value],
+    ],
+    "rest of a tuple": [
+      (items) => ({ type: "array", prefixItems: [true], minItems: 1, items }),
+      (value) => [1, value],
+    ],
+    map: [(additionalProperties) => ({ type: "object", additionalProperties }), (a) => ({ a })],
+    "map beside a key": [
+      (additionalProperties) => ({ ...object(true), additionalProperties }),
+      (b) => ({ b }),
+    ],
+    "map with a pattern": [
+      (union) => ({ type: "object", patternProperties: { a: union }, additionalProperties: false }),
+      (a) => ({ a }),
+    ],
+    allOf: [
+      (union) => ({ allOf: [union, { type: ["object", "null", "string"] }] }),
+      (value) => value,
+    ],
+    union: [(union) => ({ anyOf: [union, { type: "string" }] }), (value) => value],
+  };
+
+  it("accepts what ajv accepts in every place, for null first and last and for a ref and an object", async () => {
+    const unions = [ref, page].flatMap((schema) =>
+      ["anyOf", "oneOf"].flatMap((key) => [{ [key]: [schema, none] }, { [key]: [none, schema] }]),
+    );
+    const cases = unions.flatMap((union) =>
+      Object.entries(places).map(([place, [hold, put]]) => ({ place, union, hold, put })),
+    );
+    const $defs = Object.fromEntries(
+      cases.map(({ union, hold }, index) => [`C${index}`, hold(union)]),
+    );
+    const properties = Object.fromEntries(
+      cases.map((_, index) => [`c${index}`, { $ref: `#/$defs/C${index}` }]),
+    );
+    const Case = { type: "object", properties };
+    const schema = await generated({ $defs: { ...$defs, Page: page, Case } });
+    for (const [index, { place, union, put }] of cases.entries()) {
+      const accepts = new Ajv2020({ strict: false }).compile({
+        ...$defs[`C${index}`],
+        $defs: { Page: page },
+      });
+      for (const value of [null, { number: 1 }, { number: 7 }, { number: "x" }, {}, 5]) {
+        const document = put(value);
+        expect({
+          place,
+          union,
+          value,
+          accepted: schema.safeParse({ [`c${index}`]: document }).success,
+        }).toEqual({ place, union, value, accepted: accepts(document) });
+      }
+    }
+  });
+
+  it("reports the full path of a fault inside it, for null first and last", async () => {
+    const properties = Object.fromEntries(
+      ["anyOf", "oneOf"].flatMap((key) => [
+        [`${key}Last`, { [key]: [ref, none] }],
+        [`${key}First`, { [key]: [none, ref] }],
+        [`${key}Map`, { type: "object", additionalProperties: { [key]: [ref, none] } }],
+      ]),
+    );
+    const schema = await generated({ $defs: { Page: page, Case: { type: "object", properties } } });
+    const paths = (document: Json) =>
+      schema.safeParse(document).error?.issues.map(({ path }) => path.join("."));
+    for (const key of ["anyOf", "oneOf"]) {
+      expect(paths({ [`${key}Last`]: { number: "x" } })).toEqual([`${key}Last.number`]);
+      expect(paths({ [`${key}First`]: { number: "x" } })).toEqual([`${key}First.number`]);
+      expect(paths({ [`${key}Map`]: { a: { number: "x" } } })).toEqual([`${key}Map.a.number`]);
+    }
+  });
+
+  it("still refuses null in a oneOf whose other member accepts null too", async () => {
+    const Maybe = { anyOf: [ref, none] };
+    const oneOf = [{ $ref: "#/$defs/Maybe" }, none];
+    const schema = await generated({ $defs: { Page: page, Maybe, Case: { oneOf } } });
+    expect(schema.safeParse(null).success).toBe(false);
+    expect(schema.safeParse({ number: 1 }).success).toBe(true);
   });
 });
 
