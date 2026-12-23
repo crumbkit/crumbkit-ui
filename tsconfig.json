@@ -1,7 +1,7 @@
 {
-  // BASE-1, with the DOM lib for src/react.ts and Node's types for the
-  // tests, which run tsc on a fixture. tsconfig.core.json checks the three
-  // core modules again with no DOM, and tsconfig.build.json emits dist/.
+  // BASE-1, with the DOM lib for src/react.ts and Node's types for
+  // src/kubb.ts and the tests. tsconfig.core.json checks the four core
+  // modules again with no DOM, and tsconfig.build.json emits dist/.
   "compilerOptions": {
     "target": "es2024",
     "lib": ["es2024", "dom"],

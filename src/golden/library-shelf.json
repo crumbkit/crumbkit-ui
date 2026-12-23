@@ -1,0 +1,103 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Shelf",
+  "description": "One shelf of a library and the books on it.",
+  "type": "object",
+  "properties": {
+    "schema": { "const": "library/shelf/v1" },
+    "id": { "type": "string", "pattern": "^[a-z]+-[0-9]+$" },
+    "scanned": { "type": "string", "format": "date-time" },
+    "room": { "type": ["string", "null"], "default": null },
+    "books": { "type": "array", "items": { "$ref": "#/$defs/Book" }, "default": [] },
+    "next": { "anyOf": [{ "$ref": "#" }, { "type": "null" }] },
+    "settings": { "$ref": "#/$defs/Settings" },
+    "notes": {
+      "type": "object",
+      "additionalProperties": {
+        "$anchor": "field-value",
+        "type": ["string", "integer", "boolean", "null", "array", "object"],
+        "items": { "$ref": "#field-value" },
+        "additionalProperties": { "$ref": "#field-value" }
+      }
+    }
+  },
+  "required": ["schema", "id", "scanned", "books"],
+  "additionalProperties": false,
+  "$defs": {
+    "Book": {
+      "description": "A copy of a book.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1 },
+        "barcode": { "type": "integer", "format": "uint64", "minimum": 0 },
+        "weight": { "type": "number", "minimum": 0 },
+        "condition": { "$ref": "#/$defs/Condition" },
+        "place": { "$ref": "#/$defs/Place" },
+        "size": {
+          "description": "The height in millimetres, or the shelf mark of an oversize copy.",
+          "oneOf": [
+            { "type": "integer", "minimum": 1 },
+            {
+              "type": "object",
+              "properties": { "folio": { "type": "string" }, "note": { "type": "string" } },
+              "required": ["folio"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": { "crate": { "type": "integer" }, "note": { "type": "string" } },
+              "required": ["crate"],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "extra": true
+      },
+      "required": ["title", "barcode", "condition", "place"],
+      "additionalProperties": false
+    },
+    "Condition": {
+      "description": "How worn a copy is.",
+      "oneOf": [
+        { "description": "It has never been lent.", "type": "string", "const": "new" },
+        { "description": "It shows some wear.", "type": "string", "const": "worn" },
+        { "description": "It needs a new binding.", "type": "string", "const": "damaged" }
+      ]
+    },
+    "Place": {
+      "description": "Where a copy is now.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": { "type": "string", "const": "shelved" },
+            "slot": { "type": "integer", "minimum": 1 }
+          },
+          "required": ["kind", "slot"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": { "type": "string", "const": "lent" },
+            "due": { "type": "string", "format": "date-time" },
+            "after": { "$ref": "#/$defs/Place" }
+          },
+          "required": ["kind", "due"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "Settings": {
+      "description": "Settings whose names are also JSON Schema keywords.",
+      "type": "object",
+      "properties": {
+        "default": { "type": "string" },
+        "type": { "enum": ["fiction", "reference"] },
+        "properties": { "type": "integer", "examples": [{ "default": 1, "$ref": "#/nowhere" }] }
+      },
+      "required": ["default"],
+      "additionalProperties": false
+    }
+  }
+}
