@@ -179,6 +179,7 @@ describe("wrap", () => {
       properties: { any: true, none: false },
       additionalProperties: true,
       prefixItems: [true],
+      minItems: 1,
       items: false,
     };
     expect(components({ ...schema, $defs: { Any: true } })).toEqual({ Any: true, Shelf: schema });
@@ -190,7 +191,6 @@ describe("wrap", () => {
     const places = (schema: JsonObject): JsonObject => ({
       ...Object.fromEntries(
         [
-          "additionalProperties",
           "contains",
           "contentSchema",
           "else",
@@ -206,11 +206,17 @@ describe("wrap", () => {
       ...Object.fromEntries(
         ["allOf", "anyOf", "oneOf", "prefixItems"].map((key) => [key, [schema]]),
       ),
-      ...Object.fromEntries(
-        ["dependentSchemas", "patternProperties", "properties"].map((key) => [key, { a: schema }]),
-      ),
+      ...Object.fromEntries(["dependentSchemas", "properties"].map((key) => [key, { a: schema }])),
+      minItems: 1,
+      additionalProperties: {
+        patternProperties: { a: schema },
+        additionalProperties: false,
+      },
     });
     expect(shelf({ ...places(before), $defs: { Book: string } })).toEqual(places(after));
+    expect(shelf({ additionalProperties: before, $defs: { Book: string } })).toEqual({
+      additionalProperties: after,
+    });
   });
 
   it("keeps names and data that look like keywords", () => {
@@ -234,7 +240,6 @@ describe("wrap", () => {
     };
     const schema = {
       properties: names,
-      patternProperties: names,
       required: ["default", "$ref"],
       examples: [data],
       const: data,
@@ -242,6 +247,10 @@ describe("wrap", () => {
       "x-note": data,
     };
     expect(components({ ...schema, $defs: names }, true)).toEqual({ ...names, Shelf: schema });
+    for (const name of Object.keys(names)) {
+      const map = { patternProperties: { [name]: string }, additionalProperties: false };
+      expect(shelf(map)).toEqual(map);
+    }
   });
 
   it("keeps a property named __proto__", () => {
@@ -271,6 +280,52 @@ describe("wrap", () => {
     expect(() => shelf({ $defs: { Book: { $dynamicRef: "#top" } } })).toThrow(
       /^#\/\$defs\/Book: \$dynamicRef/,
     );
+  });
+
+  it("refuses patternProperties that kubb would read wrongly, in both modes", () => {
+    const one = { "^x-": string };
+    for (const schema of [
+      { patternProperties: one },
+      { patternProperties: one, additionalProperties: true },
+      { patternProperties: one, additionalProperties: { type: "integer" } },
+      { patternProperties: one, properties: { a: string }, additionalProperties: false },
+      { patternProperties: { ...one, "^y-": { type: "integer" } }, additionalProperties: false },
+    ]) {
+      for (const loose of [false, true]) {
+        expect(() => shelf({ properties: { "a/b": schema } }, loose)).toThrow(
+          /^#\/properties\/a~1b\/patternProperties: kubb reads/,
+        );
+      }
+    }
+    for (const closing of ["additionalProperties", "unevaluatedProperties"]) {
+      const map = { patternProperties: one, [closing]: false };
+      expect(shelf(map)).toEqual(map);
+      expect(() => shelf(map, true)).toThrow(/^#\/patternProperties: kubb reads/);
+    }
+  });
+
+  it("refuses items: false without prefixItems, in both modes", () => {
+    for (const loose of [false, true]) {
+      expect(() => shelf({ $defs: { Book: { type: "array", items: false } } }, loose)).toThrow(
+        /^#\/\$defs\/Book\/items: kubb reads/,
+      );
+      expect(shelf({ type: "array", maxItems: 0 }, loose)).toEqual({ type: "array", maxItems: 0 });
+    }
+  });
+
+  it("refuses a tuple whose length may differ from its entries, in both modes", () => {
+    const prefixItems = [string, { type: "integer" }];
+    for (const loose of [false, true]) {
+      for (const bounds of [{}, { minItems: 1 }, { minItems: 3 }, { minItems: 2, maxItems: 3 }]) {
+        expect(() => shelf({ items: { type: "array", prefixItems, ...bounds } }, loose)).toThrow(
+          /^#\/items\/prefixItems: kubb reads/,
+        );
+      }
+      for (const rest of [{ items: false }, { items: string }, { maxItems: 2 }, {}]) {
+        const tuple = { type: "array", prefixItems, minItems: 2, ...rest };
+        expect(shelf(tuple, loose)).toEqual(tuple);
+      }
+    }
   });
 
   it("refuses two components that would share a file name", () => {
@@ -369,6 +424,38 @@ describe("wrap with looseObjects", () => {
       [{ allOf: [tagged("a")] }, tagged("b")],
     ]) {
       expect(() => shelf({ oneOf, $defs }, true)).not.toThrow();
+    }
+  });
+
+  it("refuses an anyOf whose opened member would drop a later member's keys", () => {
+    const path = closed({ path: string });
+    const line = closed({ path: string, line: { type: "integer" } });
+    const $defs = { Path: path, Line: line };
+    for (const anyOf of [
+      [path, line],
+      [{ $ref: "#/$defs/Path" }, { type: "null" }, { $ref: "#/$defs/Line" }],
+      [closed({ at: path }), closed({ at: line })],
+      [path, true],
+    ]) {
+      expect(() => shelf({ properties: { at: { anyOf } }, $defs }, true)).toThrow(
+        /^#\/properties\/at\/anyOf\/0: with looseObjects this member would accept documents of #\/properties\/at\/anyOf\/[12], and the generated union takes the first member that matches/,
+      );
+      expect(() => shelf({ properties: { at: { anyOf } }, $defs })).not.toThrow();
+    }
+  });
+
+  it("opens an anyOf that drops no key the schema names", () => {
+    const path = closed({ path: string });
+    const line = closed({ path: string, line: { type: "integer" } });
+    for (const schema of [
+      { anyOf: [line, path] },
+      { anyOf: [path, { type: "null" }] },
+      { anyOf: [{ type: "null" }, { $ref: "#/$defs/Path" }] },
+      { anyOf: [closed({ kind: { const: "a" } }), closed({ kind: { const: "b" }, note: string })] },
+      { ...path, type: ["string", "object", "array", "null"], items: string },
+      { ...path, type: ["object", "null"] },
+    ]) {
+      expect(() => shelf({ ...schema, $defs: { Path: path } }, true)).not.toThrow();
     }
   });
 

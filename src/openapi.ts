@@ -294,20 +294,54 @@ function apartByKeywords(
 }
 
 /**
- * Refuses a oneOf where opening one member would make it accept another
- * member's documents. A oneOf accepts a document that matches exactly one
- * member, so it would then reject documents that the schema allows.
+ * Refuses a union where opening one member would make it accept another
+ * member's documents. A oneOf would then reject a document that matches both.
+ * The generated anyOf returns what its first matching member keeps, so only a
+ * later member's documents can lose keys there.
  */
 function refuseOverlap(node: JsonObject, at: string, targets: ReadonlyMap<string, Target>): void {
-  const members = isList(node.oneOf) ? node.oneOf : [];
-  for (const [index, member] of members.entries()) {
-    if (!closes(member, targets)) continue;
-    const other = members.findIndex(
-      (each, position) => position !== index && !apart(member, each, targets),
-    );
-    if (other === -1) continue;
+  for (const key of ["oneOf", "anyOf"]) {
+    const { [key]: union } = node;
+    const members = isList(union) ? union : [];
+    for (const [index, member] of members.entries()) {
+      if (!closes(member, targets)) continue;
+      const other = members.findIndex(
+        (each, position) =>
+          (key === "oneOf" ? position !== index : position > index) &&
+          !apart(member, each, targets),
+      );
+      if (other === -1) continue;
+      const harm =
+        key === "oneOf"
+          ? "a oneOf rejects a document that matches two members"
+          : "the generated union takes the first member that matches and drops the keys that member does not name";
+      throw new Error(
+        `${at}/${key}/${index}: with looseObjects this member would accept documents of ${at}/${key}/${other}, and ${harm}. Give each member a required tag field with a constant of its own.`,
+      );
+    }
+  }
+}
+
+/** Refuses the maps, empty lists and tuples that kubb reads as another schema. */
+function refuseMisread(node: JsonObject, at: string): void {
+  const { patternProperties, properties, prefixItems, items, minItems = 0 } = node;
+  const patterns = Object.keys(patternProperties ?? {}).length;
+  const closed = node.additionalProperties === false || node.unevaluatedProperties === false;
+  if (patterns > 1 || (patterns === 1 && !(closed && Object.keys(properties ?? {}).length === 0))) {
     throw new Error(
-      `${at}/oneOf/${index}: with looseObjects this member would accept documents of ${at}/oneOf/${other}, and a oneOf rejects a document that matches two members. Give each member a required tag field with a constant of its own.`,
+      `${at}/patternProperties: kubb reads this wrongly unless the object has one pattern, names no properties and allows no other keys, which looseObjects would allow`,
+    );
+  }
+  if (!isList(prefixItems)) {
+    if (items !== false) return;
+    throw new Error(
+      `${at}/items: kubb reads false without prefixItems as a list of anything. Write "maxItems": 0 for an empty list.`,
+    );
+  }
+  const { length } = prefixItems;
+  if (minItems !== length || (node.maxItems ?? length) !== length) {
+    throw new Error(
+      `${at}/prefixItems: kubb reads each entry as required and ignores other lengths. Set minItems to ${length}, and leave out maxItems or set it to ${length}.`,
     );
   }
 }
@@ -316,8 +350,9 @@ function refuseOverlap(node: JsonObject, at: string, targets: ReadonlyMap<string
  * Returns `schema`, one JSON Schema file, as an OpenAPI 3.1 document. Each
  * `$defs` entry, each anchored schema and the top-level schema becomes a
  * component. It throws, naming the place in the file, for a ref it cannot
- * resolve, for two components that would share a file name and, with
- * `looseObjects`, for a oneOf that opening would break.
+ * resolve, for two components that would share a file name, for a schema that
+ * kubb would misread and, with `looseObjects`, for a union that opening would
+ * break.
  */
 export function wrap(schema: Json, { root, looseObjects = false }: WrapOptions): JsonObject {
   if (!isObject(schema)) throw new Error("#: the file holds no schema object");
@@ -380,6 +415,7 @@ export function wrap(schema: Json, { root, looseObjects = false }: WrapOptions):
     if (looseObjects) refuseOverlap(node, at, targets);
     const { $anchor, default: dropped, ...kept } = mapSchemas(node, at, place);
     const opened = looseObjects ? open(kept) : kept;
+    refuseMisread(opened, at);
     const read = splitTypes(foldConstants(opened));
     if (typeof read.$ref !== "string") return read;
     const target = targets.get(read.$ref);

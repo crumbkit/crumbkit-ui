@@ -91,8 +91,18 @@ at the folder where kubb runs.
   its own that holds nothing else.
 - Generated objects reject a key the schema forbids. `looseObjects: true`
   makes them accept and drop it. `wireTypes` then refuses a `oneOf` where one
-  member would accept another member's documents. A required tag field with a
-  constant of its own in each member keeps them apart.
+  member would accept another member's documents, and an `anyOf` where a member
+  would accept a later member's documents and drop its keys. A required tag
+  field with a constant of its own in each member keeps them apart.
+- `wireTypes` refuses three schemas that kubb misreads: `items: false` without
+  `prefixItems`; a tuple whose `minItems` or `maxItems` differs from its number
+  of `prefixItems`; and `patternProperties`, unless the object has one pattern,
+  names no properties and allows no other keys. An object with
+  `patternProperties` always allows other keys under `looseObjects`.
+- `wireTypes` does not refuse two other schemas. Kubb ignores a `required` key
+  that `properties` does not name. An object that the schema itself leaves open
+  drops the keys it does not name, so list it after the larger members of an
+  `anyOf`.
 - A `$ref` names the file itself (`#`), a `$defs` entry (`#/$defs/Book`) or an
   anchor (`#book`). `wireTypes` refuses any other, and two types whose names
   differ only in case or punctuation.
