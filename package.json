@@ -1,14 +1,16 @@
 {
   "name": "@crumbkit/ui",
-  "version": "0.1.0",
-  "description": "Headless TypeScript building blocks for crumbkit's web front ends: filters held in the page address, table sorting and grouping, accessibility helpers, and React hooks over them that render nothing.",
+  "version": "0.2.0",
+  "description": "Headless TypeScript building blocks for crumbkit's web front ends: filters held in the page address, table sorting and grouping, accessibility helpers, React hooks over them that render nothing, and a kubb preset that generates zod schemas from a JSON Schema.",
   "license": "MIT OR Apache-2.0",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/crumbkit/crumbkit-ui.git"
   },
   "type": "module",
-  "sideEffects": false,
+  "sideEffects": [
+    "./dist/kubb.js"
+  ],
   "packageManager": "pnpm@12.15.0",
   "files": [
     "dist"
@@ -29,6 +31,10 @@
     "./react": {
       "types": "./dist/react.d.ts",
       "default": "./dist/react.js"
+    },
+    "./kubb": {
+      "types": "./dist/kubb.d.ts",
+      "default": "./dist/kubb.js"
     }
   },
   "scripts": {
@@ -38,18 +44,38 @@
     "knip": "knip",
     "test": "vitest run",
     "build": "rm -rf dist && tsc -p tsconfig.build.json",
-    "bundle": "test -z \"$(git status --porcelain --untracked-files=all --ignored -- dist | tee /dev/stderr)\""
+    "bundle": "test -z \"$(git status --porcelain --untracked-files=all --ignored -- dist | tee /dev/stderr)\"",
+    "golden": "kubb generate --no-lockfile --config src/golden/kubb.config.ts"
   },
   "peerDependencies": {
+    "@kubb/adapter-oas": "5.37.0",
+    "@kubb/parser-ts": "5.37.0",
+    "@kubb/plugin-zod": "5.13.11",
+    "kubb": "5.37.0",
     "react": ">=19.3.1 <20"
   },
   "peerDependenciesMeta": {
+    "@kubb/adapter-oas": {
+      "optional": true
+    },
+    "@kubb/parser-ts": {
+      "optional": true
+    },
+    "@kubb/plugin-zod": {
+      "optional": true
+    },
+    "kubb": {
+      "optional": true
+    },
     "react": {
       "optional": true
     }
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
+    "@kubb/adapter-oas": "5.37.0",
+    "@kubb/parser-ts": "5.37.0",
+    "@kubb/plugin-zod": "5.13.11",
     "@testing-library/dom": "10.4.2",
     "@testing-library/jest-dom": "8.0.0",
     "@testing-library/react": "16.3.3",
@@ -57,11 +83,14 @@
     "@types/node": "26.6.12",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
+    "ajv": "8.20.0",
     "jsdom": "31.1.0",
     "knip": "6.55.0",
+    "kubb": "5.37.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "typescript": "7.0.2",
-    "vitest": "5.1.2"
+    "vitest": "5.1.2",
+    "zod": "4.6.7"
   }
 }

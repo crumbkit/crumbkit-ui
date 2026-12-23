@@ -1,10 +1,10 @@
 {
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
   // Biome formats and lints every file git tracks (BASE-2, BASE-10), except
-  // the built dist/, which tsc writes.
+  // the built dist/, which tsc writes, and the golden files, which kubb writes.
   "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
   "files": {
-    "includes": ["**", "!dist", "!pnpm-lock.yaml"]
+    "includes": ["**", "!dist", "!src/golden/strict", "!src/golden/loose", "!pnpm-lock.yaml"]
   },
   "formatter": {
     "enabled": true,
@@ -43,8 +43,9 @@
         "noRestrictedGlobals": {
           "level": "error",
           "options": {
-            // BASE-7. The package owns no effect: it calls no network,
-            // stores nothing and reads no clock. Denying the global objects
+            // BASE-7. The package calls no network, stores nothing and reads
+            // no clock. src/kubb.ts alone reads a file and sets an environment
+            // variable, through `node:` imports. Denying the global objects
             // also catches the forms BASE-7 asks a review for, such as
             // `globalThis.fetch` and `window.localStorage`.
             // src/effects.test.ts shows that the lint refuses each form.
@@ -58,6 +59,7 @@
               "sessionStorage": "The package stores nothing (BASE-7).",
               "indexedDB": "The package stores nothing (BASE-7).",
               "caches": "The package stores nothing (BASE-7).",
+              "process": "Only src/kubb.ts reaches Node, through node:process (BASE-7).",
               "globalThis": "Reach no effect through the global object (BASE-7).",
               "window": "Reach no effect through the global object (BASE-7).",
               "self": "Reach no effect through the global object (BASE-7).",

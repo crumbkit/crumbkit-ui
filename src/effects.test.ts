@@ -1,12 +1,14 @@
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { isBuiltin } from "node:module";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 // BASE-7 gives each effect, such as the network, storage, the clock or the
-// console, one owning module. The package owns no effect, so the shipped code
-// reaches none. Biome's noRestrictedGlobals and noConsole, which the lane's
+// console, one owning module. src/kubb.ts owns the package's effects: it reads
+// a schema file and sets an environment variable. The other shipped modules
+// reach none. Biome's noRestrictedGlobals and noConsole, which the lane's
 // `lint` step runs, catch a bare name such as `fetch(...)`, and the names
 // below that biome.jsonc also denies catch the forms BASE-7 asks a review
 // for, such as `globalThis.fetch`, `window.localStorage` and the clock. These
@@ -92,6 +94,12 @@ describe("Biome's lint of BASE-7", () => {
     }
   });
 
+  it("fails code that reaches the environment through the global process", () => {
+    expect(lint("export const probe = process.env.HOME;\n")).toContain(
+      "lint/style/noRestrictedGlobals",
+    );
+  });
+
   it("removes every temporary directory it makes", () => {
     const before = readdirSync(tmpdir()).filter((name) => name.startsWith(prefix));
     lint("export const probe = 1;\n");
@@ -108,9 +116,19 @@ describe("the shipped code", () => {
     expect(found).toEqual([]);
   });
 
+  it("imports Node's modules only in kubb.ts", () => {
+    const importers = shipped().filter((name) => {
+      const text = readFileSync(join(root, "src", name), "utf8");
+      return [...text.matchAll(/(?:from|import|require)\s*\(?\s*["'`]([^"'`]+)/g)].some(
+        ([, specifier = ""]) => isBuiltin(specifier),
+      );
+    });
+    expect(importers).toEqual(["kubb.ts"]);
+  });
+
   it("includes every module that package.json exports", () => {
     expect(shipped()).toEqual(
-      expect.arrayContaining(["a11y.ts", "address.ts", "react.ts", "table.ts"]),
+      expect.arrayContaining(["a11y.ts", "address.ts", "kubb.ts", "react.ts", "table.ts"]),
     );
   });
 });
