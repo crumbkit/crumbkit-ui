@@ -133,7 +133,7 @@ jobs:
     if: github.event_name == 'pull_request'
     permissions:
       contents: read # The reusable workflow's actions/checkout reads the repository.
-    uses: crumbkit/trew/.github/workflows/compliance.yml@725528da81a527b19b0bca7a61ceaf28d1b570da # v0.5.0
+    uses: crumbkit/trew/.github/workflows/compliance.yml@03800685e73fb68bf59fb8deb357393ef63d42aa # v0.6.1
     with:
       gate: true
 
@@ -156,6 +156,6 @@ jobs:
     if: ${{ !cancelled() && needs.results.result == 'success' }}
     permissions:
       contents: read # The reusable workflow's actions/checkout reads the repository.
-    uses: crumbkit/trew/.github/workflows/compliance.yml@725528da81a527b19b0bca7a61ceaf28d1b570da # v0.5.0
+    uses: crumbkit/trew/.github/workflows/compliance.yml@03800685e73fb68bf59fb8deb357393ef63d42aa # v0.6.1
     with:
       results-artifact: compliance-results
