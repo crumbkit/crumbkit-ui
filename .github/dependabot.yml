@@ -1,5 +1,7 @@
 # Dependabot opens the weekly pull requests that move a project's pins
-# (BASE-13). Each ecosystem puts all its updates in one pull request. The
+# (BASE-13). Each ecosystem puts all its updates in one pull request, except
+# that kubb's packages, which move together, arrive in a pull request of
+# their own. Dependabot puts an update in the first group that matches it. The
 # 7-day cooldown proposes a release only once it is 7 days old, which is also
 # the age pnpm requires before it installs one (BASE-14). Dependabot does not
 # read .node-version, so a person raises it, and checks the `packageManager`
@@ -13,6 +15,8 @@ updates:
     cooldown:
       default-days: 7
     groups:
+      kubb:
+        patterns: ["@kubb/*", "kubb"]
       npm:
         patterns: ["*"]
   - package-ecosystem: github-actions
