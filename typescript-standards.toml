@@ -26,13 +26,22 @@ checks = [
 ]
 note = "src/kubb.ts owns the package's two effects: it reads the JSON Schema file that a kubb config names, and it sets KUBB_DISABLE_TELEMETRY in kubb's process. Kubb writes the generated files. The package calls no network, stores nothing, reads no clock, starts no timer and writes nothing to the console. A change that needs another effect names its one owning module here and lets that module alone through the lint."
 
+[[binding]]
+rule = "BASE-21"
+owners = ["src/kubb.ts", "src/golden/"]
+checks = [
+  "src/kubb.test.ts in the `test` step of the `lane` job in .github/workflows/ci.yml, which runs `kubb generate --check` over the golden files in src/golden and fails when the preset writes other schemas than the committed ones",
+  "scripts/compliance-results.sh, which gives BASE-21 the `lane` job's result in the results file that the `compliance` job reports with",
+]
+note = "The package reads no other program's wire type in shipped code. The package ships the kubb preset that writes such schemas for others, and src/kubb.test.ts runs `kubb generate --check` over the golden files, so a preset that writes other schemas than the committed ones fails the `test` step."
+
 [[decision]]
 id = "lanes"
 requirement = """
 - Lane: `lane` in .github/workflows/ci.yml, on each pull request, each push to main, each run started by hand and the daily schedule at 06:43 UTC. The scheduled run includes it because the job is the case of the suite `gates` in standards.toml, which that run reports. It runs zizmor on the workflows, then install, lint, typecheck, knip, test, build and bundle. Its budget is fifteen minutes, the job's timeout. A merge waits for it, because the ruleset of main requires it.
 - The lane leaves out the template's schemas, size, browsers and acceptance steps, because the package ships no generated schemas, no page to load and nothing a browser renders. The `test` step compares the golden files in src/golden, which kubb writes with the preset, with a fresh run.
 - Lane: `advisories` in .github/workflows/ci.yml runs `pnpm audit` daily at 06:43 UTC, on each push to main and on workflow_dispatch (BASE-17). Nothing waits for it.
-- Lane: `compliance` in .github/workflows/ci.yml, on each push to main, each run started by hand on main and the daily schedule at 06:43 UTC, so the newest finished run of ci.yml on main holds a report. It calls crumbkit/trew's reusable compliance.yml at the v0.5.0 commit, 725528da81a527b19b0bca7a61ceaf28d1b570da, which runs `trew validate` and `trew report` over standards.toml and uploads the report as the artifact `compliance`. `trew report` judges BASE-35 from the pin that standards/typescript-standards.toml declares, and BASE-7 and the suite `gates` from the artifact `compliance-results`, which the `results` job writes from the `lane` job's result with scripts/compliance-results.sh. Nothing waits for it.
+- Lane: `compliance` in .github/workflows/ci.yml, on each push to main, each run started by hand on main and the daily schedule at 06:43 UTC, so the newest finished run of ci.yml on main holds a report. It calls crumbkit/trew's reusable compliance.yml at the v0.9.0 commit, 16e6aa0a8a2824a3da36bc54a9dad624fff3eac2, which runs `trew validate` and `trew report` over standards.toml and uploads the report as the artifact `compliance`. `trew report` judges BASE-35 from the pin that standards/typescript-standards.toml declares, and BASE-7, BASE-21 and the suite `gates` from the artifact `compliance-results`, which the `results` job writes from the `lane` job's result with scripts/compliance-results.sh. Nothing waits for it.
 - Lane: `standards` in .github/workflows/ci.yml, on each pull request. It calls crumbkit/trew's reusable compliance.yml at the same commit as `compliance` with `gate: true`, which runs `trew validate` and `trew report --gate` over standards.toml and fails when a rule is failing or not_readable, such as an AGENTS.md over REPO-1's limit (repo-standards.toml). Its check is `standards / compliance`, which the ruleset requires.
 """
 reason = "The package's modules are small and their tests take seconds. A pull request that breaks one, or that leaves dist/ out of step with the source, fails before merge. The compliance run publishes main's report for the compliance page and checks nothing a pull request needs. An invalid standards.toml found after merge is safe to find late, because the run then uploads no report, so the compliance page marks crumbkit-ui's column Superseded and draws every cell as no_report until a later run on main uploads a valid one, and nothing is released from that run."

@@ -89,8 +89,9 @@ jobs:
 
   # The results file of the suite `gates`, whose one case is the `lane` job,
   # the only check that the ruleset of main requires. The file also gives
-  # typescript-standards' BASE-7 the `lane` job's result, because the job's
-  # lint and tests check that rule (typescript-standards.toml).
+  # typescript-standards' BASE-7 and BASE-21 the `lane` job's result,
+  # because the job's lint and tests check BASE-7 and its tests check
+  # BASE-21 (typescript-standards.toml).
   # scripts/compliance-results.sh writes it from the job's result and
   # `compliance` reports with it. It runs when `lane` fails too, so a failing
   # lane fails the suite on the page. The result reaches the script through
@@ -133,7 +134,7 @@ jobs:
     if: github.event_name == 'pull_request'
     permissions:
       contents: read # The reusable workflow's actions/checkout reads the repository.
-    uses: crumbkit/trew/.github/workflows/compliance.yml@725528da81a527b19b0bca7a61ceaf28d1b570da # v0.5.0
+    uses: crumbkit/trew/.github/workflows/compliance.yml@16e6aa0a8a2824a3da36bc54a9dad624fff3eac2 # v0.9.0
     with:
       gate: true
 
@@ -141,13 +142,14 @@ jobs:
   # `github-artifact` source reads as the artifact `compliance`. The reusable
   # workflow runs `trew validate` and `trew report` with the results file of
   # the `results` job. `trew report` judges BASE-35 from the pin that
-  # standards/typescript-standards.toml declares, and BASE-7 and the suite
-  # from the results file, and uploads the report. It runs after `results` in
-  # every run on main that is not a pull request or a merge-queue run: a
-  # push, a run started by hand on main and the daily schedule. When
-  # `results` fails, it does not run. compliance-site's fetch reads the
-  # newest finished run of ci.yml on main, so a scheduled run that uploaded
-  # nothing would make the page draw crumbkit-ui's column as no_report.
+  # standards/typescript-standards.toml declares, and BASE-7, BASE-21 and
+  # the suite from the results file, and uploads the report. It runs after
+  # `results` in every run on main that is not a pull request or a
+  # merge-queue run: a push, a run started by hand on main and the daily
+  # schedule. When `results` fails, it does not run. compliance-site's fetch
+  # reads the newest finished run of ci.yml on main, so a scheduled run that
+  # uploaded nothing would make the page draw crumbkit-ui's column as
+  # no_report.
   # Nothing waits for it. `trew report` exits with 0 whatever state the rules
   # are in, so the job fails only when standards.toml, the index or an input
   # is invalid.
@@ -156,6 +158,6 @@ jobs:
     if: ${{ !cancelled() && needs.results.result == 'success' }}
     permissions:
       contents: read # The reusable workflow's actions/checkout reads the repository.
-    uses: crumbkit/trew/.github/workflows/compliance.yml@725528da81a527b19b0bca7a61ceaf28d1b570da # v0.5.0
+    uses: crumbkit/trew/.github/workflows/compliance.yml@16e6aa0a8a2824a3da36bc54a9dad624fff3eac2 # v0.9.0
     with:
       results-artifact: compliance-results
