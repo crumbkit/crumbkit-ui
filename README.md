@@ -63,8 +63,8 @@ reads. Install the preset's peer dependencies at these exact versions, and
 zod 4.2 or later:
 
 ```sh
-pnpm add --save-dev --save-exact kubb@5.37.0 @kubb/adapter-oas@5.37.0 \
-  @kubb/parser-ts@5.37.0 @kubb/plugin-zod@5.13.11
+pnpm add --save-dev --save-exact kubb@5.41.7 @kubb/adapter-oas@5.41.7 \
+  @kubb/parser-ts@5.41.7 @kubb/plugin-zod@5.14.2
 ```
 
 Give each JSON Schema file one entry in `kubb.config.ts`:
@@ -100,10 +100,11 @@ at the folder where kubb runs.
   names no properties and allows no other keys. With `looseObjects`,
   `wireTypes` refuses every `patternProperties`, because opening the object
   lets it take other keys.
-- The generated schemas hold no `description`. A union of one schema and null
-  becomes that schema with `.nullable()`, so an error names the full path of a
-  fault inside it. A `oneOf` keeps its union unless the other member surely
-  refuses null.
+- The generated schemas hold no `description`. Examples and titles from the
+  JSON Schema become comments, so a schema holds no examples at run time. A
+  union of one schema and null becomes that schema with `.nullable()`, so an
+  error names the full path of a fault inside it. A `oneOf` keeps its union
+  unless the other member surely refuses null.
 - `wireTypes` does not refuse two other schemas. Kubb ignores a `required` key
   that `properties` does not name. An object that the schema itself leaves open
   drops the keys it does not name, so list it after the larger members of an

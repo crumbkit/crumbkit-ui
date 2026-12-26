@@ -5,12 +5,18 @@ import { bookSchema } from './bookSchema.ts'
 import { fieldValueSchema } from './fieldValueSchema.ts'
 import { settingsSchema } from './settingsSchema.ts'
 
+/**
+ * Shelf
+ */
 export const shelfSchema = z.object({
   schema: z.enum(['library/shelf/v1']),
   id: z.string().regex(/^[a-z]+-[0-9]+$/),
   scanned: z.iso.datetime({ offset: true }),
   room: z.string().nullish(),
   books: z.array(bookSchema),
+  /**
+   * Shelf
+   */
   get next(): z.ZodOptional<z.ZodNullable<typeof shelfSchema>> { return shelfSchema.nullish() },
   settings: settingsSchema.optional(),
   get notes() { return z.record(z.string(), fieldValueSchema).optional() },
