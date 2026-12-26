@@ -1,6 +1,6 @@
 {
   "name": "@crumbkit/ui",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Headless TypeScript building blocks for crumbkit's web front ends: filters held in the page address, table sorting and grouping, accessibility helpers, React hooks over them that render nothing, and a kubb preset that generates zod schemas from a JSON Schema.",
   "license": "MIT OR Apache-2.0",
   "repository": {

@@ -4,7 +4,10 @@ This file records the notable changes to `@crumbkit/ui`. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the package
 follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.3.0]
+
+Raise your kubb pins and run `kubb generate` once after the update, because the
+generated files change.
 
 ### Changed
 
@@ -62,7 +65,7 @@ Run `kubb generate` once after the update, because the generated files change.
   `useSortHeader`, `usePressed`, `useGrid` and `useFocusReturn`, which return
   props and render nothing.
 
-[Unreleased]: https://github.com/crumbkit/crumbkit-ui/compare/v0.2.1...HEAD
+[0.3.0]: https://github.com/crumbkit/crumbkit-ui/releases/tag/v0.3.0
 [0.2.1]: https://github.com/crumbkit/crumbkit-ui/releases/tag/v0.2.1
 [0.2.0]: https://github.com/crumbkit/crumbkit-ui/releases/tag/v0.2.0
 [0.1.0]: https://github.com/crumbkit/crumbkit-ui/releases/tag/v0.1.0

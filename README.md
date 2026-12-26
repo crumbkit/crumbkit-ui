@@ -18,7 +18,7 @@ The package is not on the npm registry. A consumer installs a release tag
 from GitHub, and its lockfile records the tag's commit:
 
 ```sh
-pnpm add github:crumbkit/crumbkit-ui#v0.2.1
+pnpm add github:crumbkit/crumbkit-ui#v0.3.0
 ```
 
 The tag carries the built ESM and type declarations in `dist/`, so the
