@@ -5,5 +5,8 @@ import * as z from 'zod'
 export const settingsSchema = z.strictObject({
   default: z.string(),
   type: z.enum(['fiction', 'reference']).optional(),
-  properties: z.int().optional().meta({ examples: [{"default":1,"$ref":"#/nowhere"}] }),
+  /**
+   * @example {"default":1,"$ref":"#/nowhere"}
+   */
+  properties: z.int().optional(),
 })
