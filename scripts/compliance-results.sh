@@ -6,9 +6,10 @@
 #   sh scripts/compliance-results.sh lane=success
 #
 # The job is the case `gates/lane` of standards.toml's suite `gates`. Its
-# `lint` and `test` steps also check typescript-standards' BASE-7 in full
-# (the binding in typescript-standards.toml), so the script gives BASE-7
-# the job's result too, printed before the case.
+# `lint` and `test` steps also check typescript-standards' BASE-7 in full,
+# and its `test` step checks BASE-21 with the golden files (the bindings in
+# typescript-standards.toml), so the script gives BASE-7 and BASE-21 the
+# job's result too, printed before the case.
 # `success` is `pass`, `failure` is `fail`, and `cancelled` and `skipped`
 # are `not_run` with the code `crumbkit-ui::lanes::<result>`. trew refuses a
 # code whose first segment holds `_`.
@@ -56,5 +57,5 @@ entry() {
   esac
 }
 
-printf '{\n  "schema": "trew/results/v1",\n  "rules": [\n    %s,\n    %s\n  ]\n}\n' \
-  "$(entry typescript-standards/BASE-7)" "$(entry gates/lane)"
+printf '{\n  "schema": "trew/results/v1",\n  "rules": [\n    %s,\n    %s,\n    %s\n  ]\n}\n' \
+  "$(entry typescript-standards/BASE-7)" "$(entry typescript-standards/BASE-21)" "$(entry gates/lane)"
