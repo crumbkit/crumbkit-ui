@@ -101,10 +101,10 @@ at the folder where kubb runs.
   `wireTypes` refuses every `patternProperties`, because opening the object
   lets it take other keys.
 - The generated schemas hold no `description`. Examples and titles from the
-  JSON Schema become comments, so a schema holds no examples at run time. A union of one schema and null
-  becomes that schema with `.nullable()`, so an error names the full path of a
-  fault inside it. A `oneOf` keeps its union unless the other member surely
-  refuses null.
+  JSON Schema become comments, so a schema holds no examples at run time. A
+  union of one schema and null becomes that schema with `.nullable()`, so an
+  error names the full path of a fault inside it. A `oneOf` keeps its union
+  unless the other member surely refuses null.
 - `wireTypes` does not refuse two other schemas. Kubb ignores a `required` key
   that `properties` does not name. An object that the schema itself leaves open
   drops the keys it does not name, so list it after the larger members of an

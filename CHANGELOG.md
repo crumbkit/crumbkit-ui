@@ -10,8 +10,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - `@crumbkit/ui/kubb` writes the examples and titles of the JSON Schema as
   comments in the generated code, so a generated schema holds no examples at
-  run time. A consumer raises its kubb pins to kubb 5.41.7 and
-  @kubb/plugin-zod 5.14.2 and runs `kubb generate` again.
+  run time. A consumer raises its kubb pins to the versions in the README and
+  runs `kubb generate` again.
 
 ## [0.2.1]
 
