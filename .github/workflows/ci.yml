@@ -131,8 +131,9 @@ jobs:
   # runs after `lane` and `file-size` in every run on main that is not a pull
   # request or a merge-queue run: a push, a run started by hand on main and
   # the daily schedule. It runs when either job fails too, so a failing lane
-  # fails the suite on the page and a failing file-size fails REPO-12. compliance-site's fetch reads the newest finished run of ci.yml on
-  # main, so a scheduled run that uploaded nothing would make the page draw
+  # fails the suite on the page and a failing file-size fails REPO-12.
+  # compliance-site's fetch reads the newest finished run of ci.yml on main,
+  # so a scheduled run that uploaded nothing would make the page draw
   # crumbkit-ui's column as no_report. `needs` reaches trew only through the
   # environment, so no expression is interpolated into a shell command.
   # Nothing waits for it. `trew report` exits with 0 whatever state the rules

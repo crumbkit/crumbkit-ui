@@ -40,10 +40,11 @@ groups = ["testing"]
 cases = ["lane"]
 
 # CI's `compliance` job passes GitHub's `needs` to trew, which gives each
-# rule and case below the `lane` job's result. The job's lint and tests
-# check typescript-standards' BASE-7, and its tests check BASE-21 with the
-# golden files (typescript-standards.toml). A new job that judges a rule
-# gets a `[[job]]` here and a place in the `needs` of `compliance`.
+# rule and case of a `[[job]]` below that job's result. The `lane` job's
+# lint and tests check typescript-standards' BASE-7, and its tests check
+# BASE-21 with the golden files (typescript-standards.toml). A new job that
+# judges a rule gets a `[[job]]` here and a place in the `needs` of
+# `compliance`.
 [[job]]
 name = "lane"
 judges = ["typescript-standards/BASE-7", "typescript-standards/BASE-21", "gates/lane"]
