@@ -88,19 +88,28 @@ jobs:
       - name: advisories
         run: pnpm audit
 
-  # trew's judgement of the rules that the indexes in standards/ declare a
-  # limit or a pin for, such as REPO-1's limit of 200 words on each
-  # AGENTS.md (repo-standards.toml). The reusable workflow runs `trew
-  # validate` and `trew report --gate`, which fails when a rule is failing
-  # or not_readable, and uploads nothing. It runs on each pull request,
-  # and the ruleset requires its check, `standards / compliance`. It calls
-  # the same commit as `compliance`.
+  # trew's judgement of the rules of standards.toml, such as REPO-1's limit
+  # of 200 words on each AGENTS.md (repo-standards.toml), and of the rules
+  # that the `[[job]]` entries give their job's result. The reusable
+  # workflow runs `trew validate`, `trew results from-jobs` with GitHub's
+  # `needs` and `trew report --gate`, which fails when a rule is failing or
+  # not_readable, and uploads nothing. It waits for the jobs that
+  # `compliance` waits for and runs on each pull request unless the run is
+  # cancelled. A failed `file-size` job makes REPO-12 fail, and a cancelled
+  # or skipped one makes it not_readable, so either fails this job, and a
+  # failed `lane` fails it through BASE-7 and BASE-21. The ruleset requires
+  # its check, `standards / compliance`, so a failed `file-size` job blocks
+  # the merge. It calls the same commit as `compliance`.
   standards:
-    if: github.event_name == 'pull_request'
+    needs: [lane, file-size]
+    if: >-
+      !cancelled()
+      && github.event_name == 'pull_request'
     permissions:
       contents: read # The reusable workflow's actions/checkout reads the repository.
     uses: crumbkit/trew/.github/workflows/compliance.yml@16e6aa0a8a2824a3da36bc54a9dad624fff3eac2 # v0.9.0
     with:
+      needs: ${{ toJSON(needs) }}
       gate: true
 
   # REPO-12: crumbkit/standards' file-size.yml fails a pull request or a
@@ -109,8 +118,8 @@ jobs:
   # the commit that standards/repo-standards.toml names, and the pin below
   # is that same commit, so the two move together. A pull request is
   # compared with its base, and a run on main compares the newest commit
-  # with its first parent. Its result on main is REPO-12's result in the
-  # report, so it is in the `needs` of `compliance`.
+  # with its first parent. Its result is REPO-12's result, so it is in the
+  # `needs` of `standards` and `compliance`.
   file-size:
     if: github.event_name == 'pull_request' || github.event_name == 'merge_group' || github.ref == 'refs/heads/main'
     permissions:
