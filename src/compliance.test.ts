@@ -48,9 +48,25 @@ describe("the results of CI's jobs", () => {
     ]);
   });
 
-  it("passes the lane job's result to trew from every run on main that is not a merge-queue run", () => {
+  it("gives REPO-12 the file-size job's result", () => {
+    expect(judges("file-size")).toEqual(["repo-standards/REPO-12"]);
+  });
+
+  it("runs file-size on pull requests, in the merge queue and on main, at the index's commit", () => {
+    const fileSize = job("file-size");
+    expect(fileSize).toContain(
+      "    if: github.event_name == 'pull_request' || github.event_name == 'merge_group' || github.ref == 'refs/heads/main'",
+    );
+    const commit = /^commit = "([0-9a-f]{40})"$/m.exec(read("standards/repo-standards.toml"))?.[1];
+    expect(commit).toMatch(/^[0-9a-f]{40}$/);
+    expect(fileSize).toContain(
+      `    uses: crumbkit/standards/.github/workflows/file-size.yml@${commit ?? ""}`,
+    );
+  });
+
+  it("passes the lane's and file-size's results to trew from every run on main that is not a merge-queue run", () => {
     const compliance = job("compliance");
-    expect(compliance).toContain(`    needs: [${gates.join(", ")}]`);
+    expect(compliance).toContain(`    needs: [${[...gates, "file-size"].join(", ")}]`);
     const condition = compliance.indexOf("    if: >-");
     expect(compliance.slice(condition, condition + 5)).toEqual([
       "    if: >-",
