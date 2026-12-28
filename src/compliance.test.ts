@@ -1,33 +1,29 @@
-import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+
+// CI's `compliance` job passes GitHub's `needs` to trew's compliance.yml,
+// whose `trew results from-jobs` gives each rule and case that a `[[job]]`
+// of standards.toml judges that job's result.
 
 const root = resolve(import.meta.dirname, "..");
 
 /** The cases of the suite `gates`: the jobs of ci.yml that the ruleset of main requires. */
 const gates = ["lane"];
 
-/** Runs scripts/compliance-results.sh with `args`, and with `env` as its whole environment. */
-function run(args: string[], env: Record<string, string> = {}) {
-  const script = join(root, "scripts", "compliance-results.sh");
-  const { status, stdout, stderr } = spawnSync("/bin/sh", [script, ...args], {
-    encoding: "utf8",
-    env,
-  });
-  return { status, stdout, stderr };
-}
-
-/** Returns the results document that the script prints when the `lane` job ended with `result`. */
-function resultsFor(result: string): unknown {
-  const { status, stdout, stderr } = run([`lane=${result}`]);
-  expect({ status, stderr }).toEqual({ status: 0, stderr: "" });
-  return JSON.parse(stdout);
-}
-
 /** Returns the text of the file `path` in the repository. */
 function read(path: string): string {
   return readFileSync(join(root, path), "utf8");
+}
+
+/** Returns the ids that the `[[job]]` named `name` judges, or undefined when there is none. */
+function judges(name: string): string[] | undefined {
+  const entry = new RegExp(`\\[\\[job\\]\\]\\nname = "${name}"\\njudges = \\[([^\\]]*)\\]`).exec(
+    read("standards.toml"),
+  );
+  return entry?.[1] === undefined
+    ? undefined
+    : [...entry[1].matchAll(/"([^"]+)"/g)].map((id) => id[1] ?? "");
 }
 
 /**
@@ -42,87 +38,36 @@ function job(name: string): string[] {
   return lines.slice(start, length === -1 ? undefined : start + length);
 }
 
-describe("scripts/compliance-results.sh", () => {
-  it("passes BASE-7, BASE-21 and the case of a job that succeeded", () => {
-    expect(resultsFor("success")).toEqual({
-      schema: "trew/results/v1",
-      rules: [
-        { id: "typescript-standards/BASE-7", result: "pass" },
-        { id: "typescript-standards/BASE-21", result: "pass" },
-        { id: "gates/lane", result: "pass" },
-      ],
-    });
+describe("the results of CI's jobs", () => {
+  it("gives BASE-7, BASE-21 and the lane's case the lane job's result", () => {
+    expect(read("standards.toml")).toContain('schema = "trew/standards/v3"\n');
+    expect(judges("lane")).toEqual([
+      "typescript-standards/BASE-7",
+      "typescript-standards/BASE-21",
+      "gates/lane",
+    ]);
   });
 
-  it("fails BASE-7, BASE-21 and the case of a job that failed", () => {
-    expect(resultsFor("failure")).toEqual({
-      schema: "trew/results/v1",
-      rules: [
-        {
-          id: "typescript-standards/BASE-7",
-          result: "fail",
-          output: "the lane job failed; its log in this workflow run says why",
-        },
-        {
-          id: "typescript-standards/BASE-21",
-          result: "fail",
-          output: "the lane job failed; its log in this workflow run says why",
-        },
-        {
-          id: "gates/lane",
-          result: "fail",
-          output: "the lane job failed; its log in this workflow run says why",
-        },
-      ],
-    });
+  it("passes the lane job's result to trew from every run on main that is not a merge-queue run", () => {
+    const compliance = job("compliance");
+    expect(compliance).toContain(`    needs: [${gates.join(", ")}]`);
+    const condition = compliance.indexOf("    if: >-");
+    expect(compliance.slice(condition, condition + 5)).toEqual([
+      "    if: >-",
+      "      !cancelled()",
+      "      && github.event_name != 'pull_request'",
+      "      && github.event_name != 'merge_group'",
+      "      && github.ref == 'refs/heads/main'",
+    ]);
+    expect(compliance).toContain(`      needs: \${{ toJSON(needs) }}`);
+    expect(compliance.join("\n")).not.toContain("results-artifact");
   });
 
-  it("marks BASE-7, BASE-21 and the case of a job that was cancelled or skipped as not run", () => {
-    for (const result of ["cancelled", "skipped"]) {
-      expect(resultsFor(result)).toEqual({
-        schema: "trew/results/v1",
-        rules: [
-          {
-            id: "typescript-standards/BASE-7",
-            result: "not_run",
-            code: `crumbkit-ui::lanes::${result}`,
-            message: `The lane job was ${result}, so this run did not judge it.`,
-          },
-          {
-            id: "typescript-standards/BASE-21",
-            result: "not_run",
-            code: `crumbkit-ui::lanes::${result}`,
-            message: `The lane job was ${result}, so this run did not judge it.`,
-          },
-          {
-            id: "gates/lane",
-            result: "not_run",
-            code: `crumbkit-ui::lanes::${result}`,
-            message: `The lane job was ${result}, so this run did not judge it.`,
-          },
-        ],
-      });
-    }
-  });
-
-  it("refuses a missing, repeated or unknown job and an unknown result, and prints no results", () => {
-    for (const args of [
-      [],
-      ["lane=success", "lane=success"],
-      ["lane=success", "advisories=success"],
-      ["lane=done"],
-      ["lane="],
-      ["lane"],
-    ]) {
-      const { status, stdout, stderr } = run(args);
-      expect({ args, status, stdout }).toEqual({ args, status: 2, stdout: "" });
-      expect(stderr).toMatch(/^compliance-results: /);
-    }
-  });
-
-  it("takes a job's result from its arguments alone", () => {
-    expect(run([], { result_lane: "success" }).status).toBe(2);
-    expect(run(["lane=success"], { result_lane: "failure" }).stdout).toContain('"pass"');
+  it("keeps no job or script of its own that writes a results file", () => {
+    const ci = read(".github/workflows/ci.yml");
+    expect(ci).not.toContain("compliance-results");
+    expect(ci).not.toContain("\n  results:\n");
+    expect(existsSync(join(root, "scripts", "compliance-results.sh"))).toBe(false);
   });
 });
 
@@ -132,19 +77,6 @@ describe("the suite gates", () => {
     expect(read("standards.toml")).toContain(
       `[[suite]]\nname = "gates"\ngroups = ["testing"]\ncases = [${cases}]\n`,
     );
-  });
-
-  it("gets each case's result from the results job, which compliance reports with", () => {
-    const results = job("results");
-    expect(results).toContain(`    needs: [${gates.join(", ")}]`);
-    for (const name of gates) {
-      const variable = name.toUpperCase();
-      expect(results).toContain(`          ${variable}: \${{ needs.${name}.result }}`);
-      expect(results.join("\n")).toContain(`"${name}=$${variable}"`);
-    }
-    expect(results).toContain("          name: compliance-results");
-    expect(job("compliance")).toContain("    needs: [results]");
-    expect(job("compliance")).toContain("      results-artifact: compliance-results");
   });
 
   it("has only jobs that run in every run and hide no failure", () => {
